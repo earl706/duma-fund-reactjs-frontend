@@ -35,6 +35,7 @@ const STATUS_FILTER = [
 ];
 
 const HORIZON_FILTER = [
+	{ value: 'current', label: 'Current' },
 	{ value: '', label: 'All dates' },
 	{ value: 'upcoming', label: 'Upcoming' }
 ];
@@ -154,7 +155,7 @@ export function MobileTransactionsView({
 	const typeValue = filters.type || '';
 	const statusValue = filters.status ?? '';
 	const horizonValue = filters.horizon || '';
-	const extraFilters = Boolean(typeValue) || statusValue !== 'active' || Boolean(horizonValue);
+	const extraFilters = Boolean(typeValue) || statusValue !== 'active' || horizonValue !== 'current';
 	const isCalendar = view === 'calendar';
 
 	return (

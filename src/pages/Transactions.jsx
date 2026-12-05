@@ -253,7 +253,7 @@ export default function TransactionsPage() {
 	const { search, setSearch, ordering, setOrdering, filters, setFilter, queryParams } =
 		useListControls({
 			defaultOrdering: DEFAULT_ORDERING,
-			defaultFilters: mobile ? { status: 'active' } : {}
+			defaultFilters: mobile ? { status: 'active', horizon: 'current' } : { horizon: 'current' }
 		});
 
 	/** Creates (add / duplicate / CSV / receipt) reset sort; edits/deletes keep it. */
@@ -267,6 +267,8 @@ export default function TransactionsPage() {
 		delete rest.page_size;
 		if (rest.horizon === 'upcoming') {
 			rest.date_effective__gt = todayISO();
+		} else if (rest.horizon === 'current') {
+			rest.date_effective__lte = todayISO();
 		}
 		delete rest.horizon;
 		return rest;
@@ -1295,7 +1297,7 @@ export default function TransactionsPage() {
 										/>
 										{!mobile && (
 											<Button variant="secondary" onClick={() => setScanOpen(true)}>
-												<ScanLine size={16} /> Scan receipt
+												<ScanLine size={16} /> Scan
 											</Button>
 										)}
 										<Button onClick={addExpense} loading={createTxn.isPending}>
@@ -1341,6 +1343,7 @@ export default function TransactionsPage() {
 							value: filters.horizon || '',
 							onChange: (v) => setFilter('horizon', v),
 							options: [
+								{ value: 'current', label: 'Current' },
 								{ value: '', label: 'All' },
 								{ value: 'upcoming', label: 'Upcoming' }
 							]

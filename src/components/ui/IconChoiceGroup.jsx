@@ -4,6 +4,7 @@ import {
 	ArrowUpDown,
 	ArrowUpWideNarrow,
 	Calendar,
+	CalendarCheck,
 	CalendarClock,
 	CalendarDays,
 	CalendarRange,
@@ -19,6 +20,7 @@ import { IconChoice } from './IconChoice';
 /** Built-in icons for known toolbar / calendar / view option keys (4B). */
 const KNOWN_ICONS = {
 	'horizon:': CalendarDays,
+	'horizon:current': CalendarCheck,
 	'horizon:upcoming': CalendarClock,
 	'status:': ListFilter,
 	'status:active': CheckCircle2,
