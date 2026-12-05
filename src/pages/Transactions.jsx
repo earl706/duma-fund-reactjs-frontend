@@ -917,7 +917,7 @@ export default function TransactionsPage() {
 				editable: true,
 				type: 'select',
 				options: TYPE_OPTIONS,
-				className: 'w-[11%]',
+				className: 'w-[9%]',
 				getDisplay: (row) =>
 					TYPE_OPTIONS.find((o) => o.value === row.type)?.label || row.type || '—',
 				cornerBadge: (row) => <TxnCornerBadges row={row} />
@@ -935,7 +935,7 @@ export default function TransactionsPage() {
 				key: 'title',
 				label: 'Title',
 				editable: true,
-				className: 'w-[18%]',
+				className: 'w-[22%]',
 				purchaseHint: true,
 				getDisplay: (row) => {
 					if (row.type === 'transfer_out' && row.to_source != null) {
@@ -951,7 +951,7 @@ export default function TransactionsPage() {
 				key: 'merchant',
 				label: 'Store',
 				editable: true,
-				className: 'w-[12%]',
+				className: 'w-[15%]',
 				getDisplay: (row) => row.merchant || 'Unknown'
 			},
 			{
@@ -974,7 +974,7 @@ export default function TransactionsPage() {
 				maxSelections: MAX_EXPENSE_CATEGORIES,
 				expenseOptions: expenseSelectOptions,
 				incomeOptions: incomeSelectOptions,
-				className: 'w-[14%]',
+				className: 'w-[11%]',
 				sortKey: 'category__name',
 				getDisplay: (row) => {
 					if (row.type === 'transfer_in' || row.type === 'transfer_out') return '—';
@@ -1011,7 +1011,7 @@ export default function TransactionsPage() {
 				editable: true,
 				inputType: 'date',
 				required: true,
-				className: 'w-[12%]',
+				className: 'w-[10%]',
 				getDisplay: (row) => (row.date_effective ? formatDateLong(row.date_effective) : '—'),
 				getDraft: (row) => row.date_effective || ''
 			},
