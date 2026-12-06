@@ -13,6 +13,7 @@ import {
 
 import { cn } from '../../lib/format';
 import { IconChoice } from '../ui/IconChoice';
+import { Tooltip } from '../ui/Tooltip';
 
 export const MAX_EXPENSE_CATEGORIES = 5;
 
@@ -158,6 +159,58 @@ export function CategoryMultiSelect({
 				</p>
 			) : null}
 		</div>
+	);
+}
+
+/**
+ * Compact category glyphs for dense ledger cells: up to `maxIcons` seed icons,
+ * then a +N chip. Primary category is ordered first and accent-tinted; the
+ * tooltip lists every name in that same order.
+ */
+export function CategoryGlyphs({
+	ids = [],
+	categoryMap,
+	primaryId = null,
+	maxIcons = 3,
+	className
+}) {
+	const list = (ids || []).map(Number).filter(Boolean);
+	if (!list.length) return <span className="text-muted/50">—</span>;
+	const primary = primaryId != null ? Number(primaryId) : list[0];
+	const ordered = primary ? [primary, ...list.filter((id) => id !== primary)] : list;
+	const names = ordered.map((id) => categoryMap?.get?.(id)?.name || `#${id}`);
+	const shown = ordered.slice(0, maxIcons);
+	const rest = ordered.length - shown.length;
+	const body = (
+		<span className={cn('inline-flex max-w-full items-center gap-0.5', className)}>
+			{shown.map((id) => {
+				const Icon = categoryChoiceIcon(categoryMap?.get?.(id));
+				const isPrimary = id === primary;
+				return (
+					<span
+						key={id}
+						className={cn(
+							'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full',
+							isPrimary
+								? 'bg-primary/15 text-primary'
+								: 'bg-surface-2 text-muted'
+						)}
+					>
+						<Icon size={12} strokeWidth={2.1} aria-hidden />
+					</span>
+				);
+			})}
+			{rest > 0 ? (
+				<span className="bg-surface-2 text-muted inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded px-0.5 text-[10px] font-semibold tabular-nums">
+					+{rest}
+				</span>
+			) : null}
+		</span>
+	);
+	return (
+		<Tooltip content={names.join(', ')} contentClassName="whitespace-normal text-left leading-snug">
+			{body}
+		</Tooltip>
 	);
 }
 

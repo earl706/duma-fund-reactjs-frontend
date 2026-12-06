@@ -48,7 +48,11 @@ import { ReceiptImportModal } from '../components/finance/ReceiptImportModal';
 import { MobileTransactionsView } from '../components/finance/MobileTransactionsView';
 import { MobileTransactionEditModal } from '../components/finance/MobileTransactionEditModal';
 import { MoveMoneyModal } from '../components/finance/MoveMoneyModal';
-import { LedgerAmount, TxnCornerBadges } from '../components/finance/txnDisplay';
+import {
+	LedgerAmount,
+	TxnCornerBadges,
+	TypeGlyphCompact
+} from '../components/finance/txnDisplay';
 import { TransactionCalendarView } from '../components/finance/TransactionCalendarView';
 import {
 	parseAnchorDate,
@@ -56,6 +60,7 @@ import {
 	visibleRange
 } from '../components/finance/transactionCalendar';
 import {
+	CategoryGlyphs,
 	expenseCategoryOptions,
 	formatCategoryTags,
 	MAX_EXPENSE_CATEGORIES
@@ -912,14 +917,18 @@ export default function TransactionsPage() {
 				linkAriaLabel: (row) => `Open ${row.title || 'transaction'}`
 			},
 			{
-				key: 'type',
-				label: 'Type',
-				editable: true,
-				type: 'select',
-				options: TYPE_OPTIONS,
-				className: 'w-[9%]',
-				getDisplay: (row) =>
-					TYPE_OPTIONS.find((o) => o.value === row.type)?.label || row.type || '—',
+key: 'type',
+			label: 'Type',
+			editable: true,
+			type: 'select',
+			options: TYPE_OPTIONS,
+			className: 'w-[6%]',
+				render: (row) => {
+					if (!row.type) return <span className="text-muted/50">—</span>;
+					const label =
+						TYPE_OPTIONS.find((o) => o.value === row.type)?.label || row.type;
+					return <TypeGlyphCompact type={row.type} label={label} />;
+				},
 				cornerBadge: (row) => <TxnCornerBadges row={row} />
 			},
 			{
@@ -948,10 +957,10 @@ export default function TransactionsPage() {
 				}
 			},
 			{
-				key: 'merchant',
-				label: 'Store',
-				editable: true,
-				className: 'w-[15%]',
+			key: 'merchant',
+			label: 'Store',
+			editable: true,
+			className: 'w-[21%]',
 				getDisplay: (row) => row.merchant || 'Unknown'
 			},
 			{
@@ -961,7 +970,7 @@ export default function TransactionsPage() {
 				align: 'right',
 				inputType: 'number',
 				truncate: false,
-				className: 'w-[12%]',
+				className: 'w-[9%]',
 				getDraft: (row) => String(row.amount ?? ''),
 				render: (row) => <SignedAmount amount={row.amount} type={row.type} row={row} />
 			},
@@ -976,18 +985,27 @@ export default function TransactionsPage() {
 				incomeOptions: incomeSelectOptions,
 				className: 'w-[11%]',
 				sortKey: 'category__name',
-				getDisplay: (row) => {
-					if (row.type === 'transfer_in' || row.type === 'transfer_out') return '—';
-					if (row.type === 'expense') {
-						return formatCategoryTags(
-							row.categories?.length ? row.categories : row.category ? [row.category] : [],
-							allCategories,
-							row.category
-						);
+				render: (row) => {
+					if (row.type === 'transfer_in' || row.type === 'transfer_out') {
+						return <span className="text-muted/50">—</span>;
 					}
-					if (!row.category) return '—';
-					const cat = allCategories.get(row.category);
-					return cat ? cat.name : `#${row.category}`;
+					const ids =
+						row.type === 'expense'
+							? row.categories?.length
+								? row.categories
+								: row.category
+									? [row.category]
+									: []
+							: row.category != null
+								? [row.category]
+								: [];
+					return (
+						<CategoryGlyphs
+							ids={ids}
+							categoryMap={allCategories}
+							primaryId={row.category ?? ids[0] ?? null}
+						/>
+					);
 				},
 				getDraft: (row) => {
 					if (row.type === 'expense') {

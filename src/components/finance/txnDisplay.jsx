@@ -128,6 +128,29 @@ export function TypeGlyph({ type, size = 18, className }) {
 }
 
 /**
+ * Compact colored type chip for dense ledger cells.
+ * The label lives in a Tooltip so the column stays icon-only.
+ */
+export function TypeGlyphCompact({ type, label, className }) {
+	const meta = TYPE_ICON[type] || { Icon: ArrowLeftRight, wrap: 'bg-surface-2 text-muted' };
+	const Icon = meta.Icon;
+	const body = (
+		<span
+			className={cn(
+				'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full',
+				meta.wrap,
+				className
+			)}
+			aria-label={label || type || 'Transaction type'}
+		>
+			<Icon size={12} strokeWidth={2.2} aria-hidden />
+		</span>
+	);
+	if (!label) return body;
+	return <Tooltip content={label}>{body}</Tooltip>;
+}
+
+/**
  * Non-layout corner chip: partial wins over scanned/full; never both.
  */
 export function TxnCornerBadges({ row, className }) {
