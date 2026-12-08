@@ -1,13 +1,67 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export const LIST_PAGE_SIZE = 10;
 
-export function useListControls({ defaultOrdering = '', defaultFilters = {} } = {}) {
+function readStoredControls(key) {
+	if (!key) return null;
+	try {
+		const raw = window.localStorage.getItem(key);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw);
+		return parsed && typeof parsed === 'object' ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+function writeStoredControls(key, value) {
+	if (!key) return;
+	try {
+		window.localStorage.setItem(key, JSON.stringify(value));
+	} catch {
+		/* ignore quota / private mode */
+	}
+}
+
+function storedFilters(stored, defaults) {
+	if (!stored) return defaults;
+	return stored.filters && typeof stored.filters === 'object' ? stored.filters : {};
+}
+
+/**
+ * Page / search / ordering / filters for list pages.
+ * Pass `persistKey` to remember search + filters in localStorage
+ * (e.g. per profile), rehydrating when the key changes.
+ */
+export function useListControls({
+	defaultOrdering = '',
+	defaultFilters = {},
+	persistKey = null
+} = {}) {
+	const [initialStored] = useState(() => readStoredControls(persistKey));
 	const [page, setPage] = useState(1);
-	const [search, setSearch] = useState('');
+	const [search, setSearch] = useState(initialStored?.search ?? '');
 	const [debouncedSearch, setDebouncedSearch] = useState('');
 	const [ordering, setOrdering] = useState(defaultOrdering);
-	const [filters, setFilters] = useState(defaultFilters);
+	const [filters, setFilters] = useState(() => storedFilters(initialStored, defaultFilters));
+
+	// Snapshot of what was hydrated for the current key, so a key switch never
+	// writes the previous profile's controls into the new key.
+	const hydrated = useRef({ key: persistKey, search, filters });
+
+	useEffect(() => {
+		if (!persistKey) return;
+		if (hydrated.current.key !== persistKey) {
+			const stored = readStoredControls(persistKey);
+			const nextSearch = typeof stored?.search === 'string' ? stored.search : '';
+			const nextFilters = storedFilters(stored, defaultFilters);
+			hydrated.current = { key: persistKey, search: nextSearch, filters: nextFilters };
+			setSearch(nextSearch);
+			setFilters(nextFilters);
+			return;
+		}
+		writeStoredControls(persistKey, { search, filters });
+	}, [persistKey, search, filters, defaultFilters]);
 
 	useEffect(() => {
 		const id = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);

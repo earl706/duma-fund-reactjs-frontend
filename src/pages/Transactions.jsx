@@ -99,12 +99,21 @@ function SignedAmount({ amount, type, row, className }) {
 	return <LedgerAmount amount={amount} type={type} row={row} className={className} bold />;
 }
 
-function todayISO() {
-	const d = new Date();
+function isoDate(d) {
 	const y = d.getFullYear();
 	const m = String(d.getMonth() + 1).padStart(2, '0');
 	const day = String(d.getDate()).padStart(2, '0');
 	return `${y}-${m}-${day}`;
+}
+
+function todayISO() {
+	return isoDate(new Date());
+}
+
+function tomorrowISO() {
+	const d = new Date();
+	d.setDate(d.getDate() + 1);
+	return isoDate(d);
 }
 
 function categoryLabel(cat) {
@@ -208,15 +217,6 @@ export default function TransactionsPage() {
 	});
 
 	const calRange = useMemo(() => visibleRange(calAnchor, calGrain), [calAnchor, calGrain]);
-	const calParams = useMemo(
-		() => ({
-			status: 'active',
-			date_effective__gte: toISODate(calRange.start),
-			date_effective__lte: toISODate(calRange.end),
-			ordering: '-date_effective,day_order,-created_at'
-		}),
-		[calRange]
-	);
 
 	const expenseCategories = useMemo(() => categoriesData?.results || [], [categoriesData?.results]);
 	const incomeCategories = useMemo(() => incomeCats?.results || [], [incomeCats?.results]);
@@ -255,10 +255,20 @@ export default function TransactionsPage() {
 		[sources]
 	);
 
+	const defaultListFilters = useMemo(
+		() => (mobile ? { status: 'active', horizon: 'current' } : { horizon: 'current' }),
+		[mobile]
+	);
+	const listControlsKey =
+		profileId != null
+			? `dumafund.transactions.controls.${profileId}.${mobile ? 'mobile' : 'desktop'}`
+			: null;
+
 	const { search, setSearch, ordering, setOrdering, filters, setFilter, queryParams } =
 		useListControls({
 			defaultOrdering: DEFAULT_ORDERING,
-			defaultFilters: mobile ? { status: 'active', horizon: 'current' } : { horizon: 'current' }
+			defaultFilters: defaultListFilters,
+			persistKey: listControlsKey
 		});
 
 	/** Creates (add / duplicate / CSV / receipt) reset sort; edits/deletes keep it. */
@@ -278,6 +288,24 @@ export default function TransactionsPage() {
 		delete rest.horizon;
 		return rest;
 	}, [queryParams]);
+
+	const calParams = useMemo(() => {
+		const today = todayISO();
+		let start = toISODate(calRange.start);
+		let end = toISODate(calRange.end);
+		if (filters.horizon === 'current' && end > today) end = today;
+		if (filters.horizon === 'upcoming') {
+			const tomorrow = tomorrowISO();
+			if (start < tomorrow) start = tomorrow;
+		}
+		return {
+			status: 'active',
+			date_effective__gte: start,
+			date_effective__lte: end,
+			...(queryParams.search ? { search: queryParams.search } : {}),
+			ordering: '-date_effective,day_order,-created_at'
+		};
+	}, [calRange, filters.horizon, queryParams.search]);
 
 	const {
 		data: rows = [],
