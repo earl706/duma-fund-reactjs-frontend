@@ -1,4 +1,5 @@
 export { Button } from './Button';
+export { Checkbox } from './Checkbox';
 export { Card, CardHeader, CardBody } from './Card';
 export { Badge } from './Badge';
 export { STATUS_TONE } from '../../lib/status';

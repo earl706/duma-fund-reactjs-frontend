@@ -334,6 +334,7 @@ export default function TransactionsPage() {
 	const [accountsOpen, setAccountsOpen] = useState(false);
 	const [moveOpen, setMoveOpen] = useState(false);
 	const [selectedIds, setSelectedIds] = useState([]);
+	const [selectionBarSlot, setSelectionBarSlot] = useState(null);
 	const [importDraft, setImportDraft] = useState(null);
 	const [csvBusy, setCsvBusy] = useState(false);
 	const [csvProgress, setCsvProgress] = useState('');
@@ -1369,6 +1370,7 @@ key: 'type',
 					]}
 					trailing={viewToggle}
 				/>
+				<div ref={setSelectionBarSlot} className="empty:hidden" />
 			</StickyPageChrome>
 
 			{view === 'calendar' ? (
@@ -1407,6 +1409,7 @@ key: 'type',
 							onRequestInfo={setInfoTarget}
 							onBulkDelete={canEdit ? setBulkDeleteIds : undefined}
 							onSelectionChange={onSelectionChange}
+							selectionBarTarget={selectionBarSlot}
 							selectable={canEdit}
 							readOnly={!canEdit}
 							adding={createTxn.isPending || duplicating}

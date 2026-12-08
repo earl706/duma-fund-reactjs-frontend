@@ -320,8 +320,8 @@ function DashboardPane({
 					{recent.length === 0 ? (
 						<p className="text-muted py-6 text-center text-sm">
 							{selectedChip == null
-								? 'No transactions yet.'
-								: 'No recent transactions in this category.'}
+								? 'No past or current transactions yet.'
+								: 'No past or current transactions in this category.'}
 						</p>
 					) : (
 						<ul className="divide-line min-h-0 flex-1 divide-y overflow-hidden">

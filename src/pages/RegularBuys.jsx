@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 
@@ -14,7 +15,7 @@ import {
 	PurchasePriceDetailModal
 } from '../components/finance/PurchasePriceDetailModal';
 import { priceDeltaParts } from '../components/finance/purchasePriceDelta';
-import { Button, EmptyState, LoadingSwap } from '../components/ui';
+import { Button, Checkbox, EmptyState, LoadingSwap } from '../components/ui';
 
 const INSIGHT_TABS = [
 	{
@@ -285,6 +286,7 @@ function InsightRow({
 			)}
 			onClick={() => onOpen?.(row)}
 			onKeyDown={(e) => {
+				if (e.target.closest('input, button, a, label')) return;
 				if (e.key === 'Enter' || e.key === ' ') {
 					e.preventDefault();
 					onOpen?.(row);
@@ -293,9 +295,8 @@ function InsightRow({
 		>
 			{selectable ? (
 				<td className="w-8 px-1.5 py-0.5 text-center" onClick={(e) => e.stopPropagation()}>
-					<input
-						type="checkbox"
-						className="accent-primary h-3.5 w-3.5 cursor-pointer"
+					<Checkbox
+						size="sm"
 						checked={selected}
 						onChange={(e) => onToggleSelect?.(rowId(row), { shiftKey: e.nativeEvent.shiftKey })}
 						aria-label={`Select ${row.display_title}`}
@@ -376,7 +377,8 @@ function Section({
 	onOpen,
 	onMarkRegular,
 	onMerge,
-	merging = false
+	merging = false,
+	selectionBarTarget = null
 }) {
 	const [ordering, setOrdering] = useState(DEFAULT_ORDERING);
 	const [selectedIds, setSelectedIds] = useState(() => new Set());
@@ -452,6 +454,40 @@ function Section({
 		);
 	};
 
+	const selectionBar =
+		selectable && selectedIds.size > 0 ? (
+			<div
+				className={cn(
+					'border-line bg-surface-2 flex flex-wrap items-center gap-2',
+					selectionBarTarget ? 'rounded-md border px-2.5 py-2' : 'border-b px-2 py-1.5'
+				)}
+			>
+				<span className="text-muted text-xs">{selectedIds.size} selected</span>
+				{selectedIds.size >= 2 ? (
+					<Button
+						variant="secondary"
+						size="sm"
+						className="h-7 text-xs"
+						type="button"
+						loading={merging}
+						disabled={merging}
+						onClick={handleMerge}
+					>
+						Merge as same item
+					</Button>
+				) : null}
+				<Button
+					variant="ghost"
+					size="sm"
+					className="text-muted h-7 text-xs"
+					type="button"
+					onClick={clearSelection}
+				>
+					Clear
+				</Button>
+			</div>
+		) : null;
+
 	return (
 		<section>
 			{description ? <p className="text-muted mb-3 text-sm">{description}</p> : null}
@@ -459,45 +495,19 @@ function Section({
 				<p className="text-muted text-sm">{empty}</p>
 			) : (
 				<div className="border-line bg-surface overflow-hidden rounded-md border">
-					{selectable && selectedIds.size > 0 ? (
-						<div className="border-line bg-surface-2 flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
-							<span className="text-muted text-xs">{selectedIds.size} selected</span>
-							{selectedIds.size >= 2 ? (
-								<Button
-									variant="secondary"
-									size="sm"
-									className="h-7 text-xs"
-									type="button"
-									loading={merging}
-									disabled={merging}
-									onClick={handleMerge}
-								>
-									Merge as same item
-								</Button>
-							) : null}
-							<Button
-								variant="ghost"
-								size="sm"
-								className="text-muted h-7 text-xs"
-								type="button"
-								onClick={clearSelection}
-							>
-								Clear
-							</Button>
-						</div>
-					) : null}
+					{selectionBar &&
+						(selectionBarTarget
+							? createPortal(selectionBar, selectionBarTarget)
+							: selectionBar)}
 					<table className="w-full table-fixed border-collapse text-xs">
 						<thead>
 							<tr className="bg-surface-2 border-line border-b">
 								{selectable ? (
 									<th scope="col" className="w-8 px-1.5 py-1">
-										<input
-											type="checkbox"
-											className="accent-primary h-3.5 w-3.5 cursor-pointer"
+										<Checkbox
+											size="sm"
 											checked={allSelected}
-											ref={(el) => {
-												if (el) el.indeterminate = someSelected && !allSelected;
-											}}
+											indeterminate={someSelected && !allSelected}
 											onChange={toggleAll}
 											aria-label="Select all rows"
 										/>
@@ -545,6 +555,7 @@ export default function RegularBuysPage() {
 	const canEdit = useCanEditLedger();
 	const [compareMode, setCompareMode] = useState('previous');
 	const [detailRow, setDetailRow] = useState(null);
+	const [selectionBarSlot, setSelectionBarSlot] = useState(null);
 
 	const activeTab = resolveInsightTab(searchParams.get('tab'));
 	const setActiveTab = (id) => {
@@ -595,6 +606,7 @@ export default function RegularBuysPage() {
 					<InsightTabBar tabs={INSIGHT_TABS} active={activeTab} onChange={setActiveTab} />
 					<CompareModeBar mode={compareMode} onChange={setCompareMode} />
 				</div>
+				<div ref={setSelectionBarSlot} className="empty:hidden" />
 			</StickyPageChrome>
 
 			{/* h-auto: avoid LoadingSwap’s h-full creating a nested scrollport with main */}
@@ -618,6 +630,7 @@ export default function RegularBuysPage() {
 								onMarkRegular={isOwner ? onMarkRegular : undefined}
 								onMerge={canEdit ? onMerge : undefined}
 								merging={merge.isPending}
+								selectionBarTarget={activeTab === tab.id ? selectionBarSlot : null}
 							/>
 						</InsightPanel>
 					))

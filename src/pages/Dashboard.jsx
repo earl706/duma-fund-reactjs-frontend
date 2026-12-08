@@ -64,6 +64,7 @@ export default function DashboardPage() {
 	const mobile = useMobileLayout();
 	const canEdit = useCanEditLedger();
 	const name = user?.full_name?.split(' ')[0] || 'there';
+	const today = format(new Date(), 'yyyy-MM-dd');
 	const [period, setPeriod] = useState('28');
 	const [selectedChip, setSelectedChip] = useState(null);
 	const [scanOpen, setScanOpen] = useState(false);
@@ -96,6 +97,7 @@ export default function DashboardPage() {
 	const { data: txnPage, isLoading: recentLoading } = transactionsApi.useList({
 		ordering: '-date_effective',
 		status: 'active',
+		date_effective__lte: today,
 		page_size: 50
 	});
 
@@ -106,8 +108,11 @@ export default function DashboardPage() {
 
 	const recent = useMemo(() => {
 		const rows = txnPage?.results || [];
-		return rows.filter((row) => rowMatchesChip(row, selectedChip)).slice(0, 5);
-	}, [txnPage, selectedChip]);
+		return rows
+			.filter((row) => rowMatchesChip(row, selectedChip))
+			.filter((row) => !row.date_effective || row.date_effective <= today)
+			.slice(0, 5);
+	}, [txnPage, selectedChip, today]);
 
 	const barRows = useMemo(() => {
 		const merged = [];

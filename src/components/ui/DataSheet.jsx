@@ -10,6 +10,7 @@ import { CategoryMultiSelect } from '../finance/CategoryMultiSelect';
 import { InlineMoneyInput } from '../finance/MoneyField';
 import { PurchaseHint } from '../finance/PurchaseHint';
 import { Button } from './Button';
+import { Checkbox } from './Checkbox';
 import { Select } from './Field';
 import { Tooltip } from './Tooltip';
 
@@ -284,6 +285,8 @@ function SheetOverlay({
  * Set `col.sortable = false` or use actions/action-link to skip a column;
  * `col.sortKey` overrides the API ordering field.
  * `onSelectionChange(ids)` reports checked row ids whenever selection changes.
+ * Pass `selectionBarTarget` (DOM node) to portal the row-selection bar below a
+ * page toolbar; omit it to keep the bar inline above the table.
  * `pendingCells` maps row id → column keys currently saving (spinner + muted cell).
  * `col.cornerBadge(row)` renders a non-layout absolute node (e.g. top-right icon)
  * inside the cell; the cell becomes `relative` and skips td-level truncate.
@@ -313,7 +316,9 @@ export function DataSheet({
 	readOnly = false,
 	ordering = '',
 	defaultOrdering = '',
-	onOrderingChange
+	onOrderingChange,
+	/** Optional DOM node; portals the row-selection bar below a page toolbar. */
+	selectionBarTarget = null
 }) {
 	const [edit, setEdit] = useState(null);
 	const [draft, setDraft] = useState('');
@@ -326,6 +331,7 @@ export function DataSheet({
 	const fillPreviewEndRef = useRef(null);
 	const fillDragging = useRef(false);
 	const sheetRootRef = useRef(null);
+	const selectionBarRef = useRef(null);
 	const fillHandleRef = useRef(null);
 	const paintedSelRef = useRef([]);
 	const paintedFillRef = useRef([]);
@@ -911,6 +917,9 @@ export function DataSheet({
 			// Fill handle is portaled to document.body — not under sheetRoot.
 			const handle = fillHandleRef.current;
 			if (handle && (e.target === handle || handle.contains(e.target))) return;
+			// Selection bar may be portaled below the page toolbar, outside sheetRoot.
+			const selectionBar = selectionBarRef.current;
+			if (selectionBar && selectionBar.contains(e.target)) return;
 			const root = sheetRootRef.current;
 			if (!root || root.contains(e.target)) return;
 			clearCellSelection();
@@ -1030,62 +1039,71 @@ export function DataSheet({
 		);
 	};
 
+	const selectionBar =
+		sheetSelectable && selectedIds.size > 0 ? (
+			<div
+				ref={selectionBarRef}
+				className={cn(
+					'border-line bg-surface-2 flex flex-wrap items-center gap-2',
+					selectionBarTarget ? 'rounded-md border px-2.5 py-2' : 'border-b px-2 py-1.5'
+				)}
+			>
+				<span className={cn('text-muted', cellText)}>{selectedIds.size} selected</span>
+				{selectedNet != null &&
+					(() => {
+						const net = selectionNetParts(selectedNet);
+						const label = (
+							<span
+								className={cn(
+									'font-semibold tabular-nums',
+									cellText,
+									selectionNetTone(selectedNet)
+								)}
+							>
+								{net.display}
+							</span>
+						);
+						return net.tip ? <Tooltip content={net.tip}>{label}</Tooltip> : label;
+					})()}
+				{onBulkDelete && (
+					<Button
+						variant="danger"
+						size="sm"
+						className="h-7 text-xs"
+						onClick={() => onBulkDelete(Array.from(selectedIds))}
+					>
+						Delete selected
+					</Button>
+				)}
+				<Button
+					variant="ghost"
+					size="sm"
+					className="text-muted h-7 text-xs"
+					onClick={() => {
+						selectionAnchorRef.current = null;
+						setSelectedIds(new Set());
+					}}
+				>
+					Clear
+				</Button>
+			</div>
+		) : null;
+
 	return (
 		<div ref={sheetRootRef} className="border-line bg-surface overflow-hidden rounded-md border">
-			{sheetSelectable && selectedIds.size > 0 && (
-				<div className="border-line bg-surface-2 flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
-					<span className={cn('text-muted', cellText)}>{selectedIds.size} selected</span>
-					{selectedNet != null &&
-						(() => {
-							const net = selectionNetParts(selectedNet);
-							const label = (
-								<span
-									className={cn(
-										'font-semibold tabular-nums',
-										cellText,
-										selectionNetTone(selectedNet)
-									)}
-								>
-									{net.display}
-								</span>
-							);
-							return net.tip ? <Tooltip content={net.tip}>{label}</Tooltip> : label;
-						})()}
-					{onBulkDelete && (
-						<Button
-							variant="danger"
-							size="sm"
-							className="h-7 text-xs"
-							onClick={() => onBulkDelete(Array.from(selectedIds))}
-						>
-							Delete selected
-						</Button>
-					)}
-					<Button
-						variant="ghost"
-						size="sm"
-						className="text-muted h-7 text-xs"
-						onClick={() => {
-							selectionAnchorRef.current = null;
-							setSelectedIds(new Set());
-						}}
-					>
-						Clear
-					</Button>
-				</div>
-			)}
+			{selectionBar &&
+				(selectionBarTarget
+					? createPortal(selectionBar, selectionBarTarget)
+					: selectionBar)}
 			<table ref={tableRef} className={cn('w-full table-fixed border-collapse', cellText)}>
 				<thead>
 					<tr className="bg-surface-2 border-line border-b">
 						{sheetSelectable && (
 							<th scope="col" className={cn('w-8', headPad)}>
-								<input
-									type="checkbox"
-									className="accent-primary h-3.5 w-3.5 cursor-pointer"
+								<Checkbox
+									size="sm"
 									checked={allSelected}
-									ref={(el) => {
-										if (el) el.indeterminate = someSelected && !allSelected;
-									}}
+									indeterminate={someSelected && !allSelected}
 									onChange={toggleAll}
 									aria-label="Select all rows"
 								/>
@@ -1167,10 +1185,11 @@ export function DataSheet({
 								>
 									{sheetSelectable && (
 										<td className={cn('w-8 text-center', cellPad)}>
-											<input
-												type="checkbox"
-												className="accent-primary h-3.5 w-3.5 cursor-pointer"
-												onChange={(e) => toggleRow(row.id, { shiftKey: e.nativeEvent.shiftKey })}
+											<Checkbox
+												size="sm"
+												onChange={(e) =>
+													toggleRow(row.id, { shiftKey: e.nativeEvent.shiftKey })
+												}
 												checked={selected}
 												aria-label={`Select ${rowLabel(row)}`}
 											/>
