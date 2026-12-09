@@ -4,6 +4,7 @@ import { formatDateShort, parseDateShort } from '../../lib/format';
 import { Button, Input, Modal, Select } from '../ui';
 import { CategoryMultiSelect, MAX_EXPENSE_CATEGORIES } from './CategoryMultiSelect';
 import { MoneyField } from './MoneyField';
+import { PurchaseTitleActions } from './PurchaseHint';
 
 const TYPE_OPTIONS = [
 	{ value: 'expense', label: 'Expense' },
@@ -209,12 +210,24 @@ export function MobileTransactionEditModal({
 					))}
 				</Select>
 
-				<Input
-					label="Title"
-					value={form.title}
-					onChange={(e) => setField('title', e.target.value)}
-					placeholder="Untitled"
-				/>
+				<div className="flex items-end gap-2">
+					<div className="min-w-0 flex-1">
+						<Input
+							label="Title"
+							value={form.title}
+							onChange={(e) => setField('title', e.target.value)}
+							placeholder="Untitled"
+						/>
+					</div>
+					{form.type === 'expense' && (
+						<PurchaseTitleActions
+							query={form.title}
+							actionsInTooltip
+							buttonClassName="h-10 w-10"
+							iconSize={16}
+						/>
+					)}
+				</div>
 
 				<Input
 					label="Store"

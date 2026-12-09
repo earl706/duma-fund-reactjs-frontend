@@ -974,7 +974,7 @@ key: 'type',
 				label: 'Title',
 				editable: true,
 				className: 'w-[22%]',
-				purchaseHint: true,
+				purchaseHint: (row) => row.type === 'expense',
 				getDisplay: (row) => {
 					if (row.type === 'transfer_out' && row.to_source != null) {
 						return (

@@ -3,6 +3,7 @@ import { Copy } from 'lucide-react';
 
 import { Button, Input, Modal, Select } from '../ui';
 import { MoneyField } from './MoneyField';
+import { PurchaseTitleActions } from './PurchaseHint';
 
 const STATUS_OPTIONS = [
 	{ value: 'active', label: 'Active' },
@@ -106,13 +107,23 @@ export function MobileTransactionItemEditModal({
 			}
 		>
 			<div className="space-y-4">
-				<Input
-					label="Title"
-					value={form.title}
-					onChange={(e) => setField('title', e.target.value)}
-					placeholder="Untitled"
-					required
-				/>
+				<div className="flex items-end gap-2">
+					<div className="min-w-0 flex-1">
+						<Input
+							label="Title"
+							value={form.title}
+							onChange={(e) => setField('title', e.target.value)}
+							placeholder="Untitled"
+							required
+						/>
+					</div>
+					<PurchaseTitleActions
+						query={form.title}
+						actionsInTooltip
+						buttonClassName="h-10 w-10"
+						iconSize={16}
+					/>
+				</div>
 
 				<MoneyField
 					id={`mobile-item-cost-${row?.id ?? 'new'}`}

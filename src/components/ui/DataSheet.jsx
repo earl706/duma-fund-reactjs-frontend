@@ -8,7 +8,7 @@ import { Spinner } from './feedback';
 import { cn, costParts } from '../../lib/format';
 import { CategoryMultiSelect } from '../finance/CategoryMultiSelect';
 import { InlineMoneyInput } from '../finance/MoneyField';
-import { PurchaseHint } from '../finance/PurchaseHint';
+import { PurchaseTitleActions } from '../finance/PurchaseHint';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
 import { Select } from './Field';
@@ -277,9 +277,10 @@ function SheetOverlay({
  * `reorder` is ChevronUp/Down in one row; calls `onRequestReorder(row, 'up'|'down')`.
  * Optional `col.leading(row)` renders before those buttons (e.g. author
  * initials on shared profiles).
- * Expense category editor and title purchase-hint are portaled to
- * document.body so later table rows and the add-row footer cannot paint
- * over them. Last eight rows (and cells with no room below) open upward.
+ * Expense category editor is portaled to document.body so later table rows and
+ * the add-row footer cannot paint over it. Last eight rows (and cells with no
+ * room below) open upward. Title columns with `purchaseHint` (boolean or
+ * `(row) => boolean`) show compact purchase-history icons inline while editing.
  * Pass `ordering` + `onOrderingChange` to make data-column headers sortable
  * (Wikipedia-style arrows; third click returns to `defaultOrdering`).
  * Set `col.sortable = false` or use actions/action-link to skip a column;
@@ -1275,8 +1276,12 @@ export function DataSheet({
 											const isCategoryOverlay =
 												col.type === 'multi-select' ||
 												(col.type === 'txn-category' && row.type === 'expense');
-											const isTitleHint = Boolean(col.purchaseHint && inputType === 'text');
-											const usesOverlay = isCategoryOverlay || isTitleHint;
+											const wantsPurchaseHint =
+												typeof col.purchaseHint === 'function'
+													? col.purchaseHint(row)
+													: Boolean(col.purchaseHint);
+											const isTitleHint = Boolean(wantsPurchaseHint && inputType === 'text');
+											const usesOverlay = isCategoryOverlay;
 											const preferAbove = rowIndex(row.id) >= rows.length - BOTTOM_ROWS_FLIP;
 
 											return (
@@ -1394,12 +1399,12 @@ export function DataSheet({
 															/>
 														</div>
 													) : (
-														<>
+														<div className="flex h-7 w-full min-w-0 items-stretch">
 															<input
 																ref={inputRef}
 																type={inputType}
 																className={cn(
-																	'border-primary bg-surface text-fg h-7 w-full border px-1.5 text-xs focus:outline-none',
+																	'border-primary bg-surface text-fg h-7 min-w-0 flex-1 border px-1.5 text-xs focus:outline-none',
 																	col.align === 'right' && 'text-right tabular-nums'
 																)}
 																value={draft}
@@ -1408,26 +1413,16 @@ export function DataSheet({
 																onBlur={onBlur}
 															/>
 															{isTitleHint && (
-																<SheetOverlay
-																	anchor={overlayAnchor}
-																	overlayRef={editorRef}
-																	placement="attach"
-																	preferAbove={preferAbove}
-																	minWidth={288}
-																	onMouseDown={() => {
-																		skipBlurAction.current = true;
-																	}}
-																>
-																	<PurchaseHint
+																<div className="border-primary flex h-7 shrink-0 items-center gap-0 border border-l-0 px-0.5 empty:hidden">
+																	<PurchaseTitleActions
 																		query={draft}
-																		onInteractStart={() => {
-																			skipBlurAction.current = true;
-																		}}
-																		className="mt-0 w-full max-w-none"
+																		preventFocusLoss
+																		buttonClassName="h-6 w-6"
+																		iconSize={13}
 																	/>
-																</SheetOverlay>
+																</div>
 															)}
-														</>
+														</div>
 													)}
 												</td>
 											);

@@ -88,9 +88,26 @@ function PurchaseHintInfo({ primary, matches = [], onInteractStart }) {
 }
 
 /**
- * Scan-review row actions: icon-only exclude / mark-regular with hover info tooltip.
+ * Purchase-history icons for a typed title.
+ *
+ * Owner-only: exclude / mark-regular icons whose hover reveals the purchase
+ * info tooltip (desktop). Non-owners see nothing.
+ *
+ * `actionsInTooltip`: icons only open the tooltip, and the exclude /
+ * mark-regular actions live inside it as text buttons. Used on touch screens
+ * where there is no hover.
+ *
+ * `preventFocusLoss`: keep the parent cell's input focused while the icons are
+ * used, so DataSheet inline editing does not cancel on blur.
  */
-export function ScanPurchaseActions({ query, buttonClassName = 'h-8 w-8' }) {
+export function ScanPurchaseActions({
+	query,
+	buttonClassName = 'h-8 w-8',
+	iconSize = 15,
+	actionsInTooltip = false,
+	preventFocusLoss = false,
+	className = ''
+}) {
 	const { data } = usePurchaseLookup(query);
 	const { markRegular, exclude } = usePurchaseActions();
 	const isOwner = useIsProfileOwner();
@@ -137,6 +154,17 @@ export function ScanPurchaseActions({ query, buttonClassName = 'h-8 w-8' }) {
 		};
 	}, [tipOpen, primary]);
 
+	useEffect(() => {
+		if (!tipOpen) return undefined;
+		const onPointerDown = (event) => {
+			if (wrapRef.current?.contains(event.target)) return;
+			if (tipRef.current?.contains(event.target)) return;
+			setTipOpen(false);
+		};
+		document.addEventListener('pointerdown', onPointerDown);
+		return () => document.removeEventListener('pointerdown', onPointerDown);
+	}, [tipOpen]);
+
 	const clearHide = () => {
 		if (hideTimer.current) {
 			clearTimeout(hideTimer.current);
@@ -145,130 +173,19 @@ export function ScanPurchaseActions({ query, buttonClassName = 'h-8 w-8' }) {
 	};
 
 	const scheduleHide = () => {
+		// Touch mode closes via the pointer-down listener instead of mouseleave.
+		if (actionsInTooltip) return;
 		clearHide();
 		hideTimer.current = setTimeout(() => setTipOpen(false), 120);
 	};
 
-	if (exclude.isSuccess || !primary || !isOwner) return null;
+	if (exclude.isSuccess || !primary) return null;
+	if (!isOwner) return null;
 
 	const actionsBusy = exclude.isPending || markRegular.isPending;
-	const showMarkRegular = primary.status !== 'regular' && !markRegular.isSuccess;
-
-	const handleExclude = () => {
-		exclude.mutate(
-			{ queryTitle: query, matchedTitle: primary.display_title },
-			{
-				onSuccess: () => toast.info('Won’t match those titles again.'),
-				onError: () => toast.error('Could not save exclusion.')
-			}
-		);
-	};
-
-	const handleMarkRegular = () => {
-		markRegular.mutate(primary.display_title, {
-			onSuccess: () => toast.success('Marked as regular buy.'),
-			onError: () => toast.error('Could not mark as regular.')
-		});
-	};
-
-	return (
-		<>
-			<span
-				ref={wrapRef}
-				className="inline-flex items-center"
-				onMouseEnter={() => {
-					clearHide();
-					setTipOpen(true);
-				}}
-				onMouseLeave={scheduleHide}
-			>
-				<Button
-					variant="ghost"
-					size="icon"
-					type="button"
-					className={cn('text-muted hover:text-danger', buttonClassName)}
-					aria-label="Not the same product"
-					title="Not the same product"
-					disabled={actionsBusy}
-					aria-busy={exclude.isPending || undefined}
-					onClick={handleExclude}
-				>
-					{exclude.isPending ? <Spinner size={15} alt="" /> : <Ban size={15} />}
-				</Button>
-				{showMarkRegular && (
-					<Button
-						variant="ghost"
-						size="icon"
-						type="button"
-						className={cn('text-muted hover:text-primary', buttonClassName)}
-						aria-label="Mark as regular"
-						title="Mark as regular"
-						disabled={actionsBusy}
-						aria-busy={markRegular.isPending || undefined}
-						onClick={handleMarkRegular}
-					>
-						{markRegular.isPending ? <Spinner size={15} alt="" /> : <RefreshCw size={15} />}
-					</Button>
-				)}
-			</span>
-			{tipOpen &&
-				pos &&
-				createPortal(
-					<div
-						ref={tipRef}
-						className="border-line bg-surface pointer-events-auto fixed z-[81] rounded-md border px-2.5 py-2 shadow-lg"
-						style={{ top: pos.top, left: pos.left, width: pos.width }}
-						role="tooltip"
-						onMouseEnter={clearHide}
-						onMouseLeave={scheduleHide}
-					>
-						<PurchaseHintInfo primary={primary} matches={matches} />
-					</div>,
-					document.body
-				)}
-		</>
-	);
-}
-
-/**
- * Informational purchase-history hint for a typed title.
- * Call onInteractStart on pointer down so parent editors can skip blur-cancel.
- */
-export function PurchaseHint({ query, onInteractStart, className = '' }) {
-	const { data, isFetching } = usePurchaseLookup(query);
-	const { markRegular, exclude } = usePurchaseActions();
-	const isOwner = useIsProfileOwner();
-	const matches = data?.matches || [];
-
-	useEffect(() => {
-		markRegular.reset();
-		exclude.reset();
-	}, [query]); // eslint-disable-line react-hooks/exhaustive-deps -- reset action state when the typed title changes
-
-	if (!(query || '').trim() || (query || '').trim().length < 2) return null;
-	if (exclude.isSuccess) return null;
-	if (!isFetching && matches.length === 0) return null;
-
-	const primary = matches[0];
-	if (!primary && isFetching) {
-		return (
-			<div
-				className={cn(
-					'border-line bg-surface-2 text-muted z-20 mt-1 rounded-md border px-2 py-1.5 text-xs',
-					className
-				)}
-			>
-				Checking purchase history…
-			</div>
-		);
-	}
-	if (!primary) return null;
-
-	const actionsBusy = exclude.isPending || markRegular.isPending;
-	const showMarkRegular = primary.status !== 'regular' && !markRegular.isSuccess;
+	const showMarkRegular = isOwner && primary.status !== 'regular' && !markRegular.isSuccess;
 
 	const handleExclude = (matchedTitle) => {
-		onInteractStart?.();
 		exclude.mutate(
 			{ queryTitle: query, matchedTitle },
 			{
@@ -279,55 +196,151 @@ export function PurchaseHint({ query, onInteractStart, className = '' }) {
 	};
 
 	const handleMarkRegular = (title) => {
-		onInteractStart?.();
 		markRegular.mutate(title, {
-			onSuccess: () => toast.success('Marked as regular buy.'),
+			onSuccess: () => {
+				setTipOpen(false);
+				toast.success('Marked as regular buy.');
+			},
 			onError: () => toast.error('Could not mark as regular.')
 		});
 	};
 
-	return (
-		<div
-			className={cn(
-				'border-line bg-surface z-20 mt-1 rounded-md border px-2.5 py-2 text-xs shadow-sm',
-				className || 'max-w-md'
+	const keepFocus = (event) => {
+		if (preventFocusLoss) event.preventDefault();
+	};
+
+	const actionButtons = (buttonClass, openOnly = false) => (
+		<>
+			<Button
+				variant="ghost"
+				size="icon"
+				type="button"
+				className={cn('text-muted hover:text-danger', buttonClass)}
+				aria-label="Not the same product"
+				title="Not the same product"
+				disabled={!openOnly && actionsBusy}
+				aria-busy={exclude.isPending || undefined}
+				onClick={(event) => {
+					event.stopPropagation();
+					if (openOnly) {
+						setTipOpen(true);
+						return;
+					}
+					handleExclude(primary.display_title);
+				}}
+			>
+				{exclude.isPending ? <Spinner size={iconSize} alt="" /> : <Ban size={iconSize} />}
+			</Button>
+			{showMarkRegular && (
+				<Button
+					variant="ghost"
+					size="icon"
+					type="button"
+					className={cn('text-muted hover:text-primary', buttonClass)}
+					aria-label="Mark as regular"
+					title="Mark as regular"
+					disabled={!openOnly && actionsBusy}
+					aria-busy={markRegular.isPending || undefined}
+					onClick={(event) => {
+						event.stopPropagation();
+						if (openOnly) {
+							setTipOpen(true);
+							return;
+						}
+						handleMarkRegular(primary.display_title);
+					}}
+				>
+					{markRegular.isPending ? (
+						<Spinner size={iconSize} alt="" />
+					) : (
+						<RefreshCw size={iconSize} />
+					)}
+				</Button>
 			)}
-			onMouseDown={(e) => {
-				onInteractStart?.();
-				if (onInteractStart) e.preventDefault();
-			}}
-		>
-			<div className="flex flex-col gap-2 md:flex-col md:items-start md:justify-between md:gap-4">
-				<PurchaseHintInfo primary={primary} matches={matches} onInteractStart={onInteractStart} />
-				{isOwner && (
-					<div className="flex w-full flex-col gap-1.5 sm:flex-row md:w-auto md:shrink-0">
-						<Button
-							variant="secondary"
-							size="sm"
-							type="button"
-							className="h-9 w-full justify-center md:w-auto"
-							onClick={() => handleExclude(primary.display_title)}
-							loading={exclude.isPending}
-							disabled={actionsBusy}
-						>
-							Not the same product
-						</Button>
-						{showMarkRegular && (
-							<Button
-								variant="secondary"
-								size="sm"
-								type="button"
-								className="h-9 w-full justify-center md:w-auto"
-								onClick={() => handleMarkRegular(primary.display_title)}
-								loading={markRegular.isPending}
-								disabled={actionsBusy}
-							>
-								Mark as regular
-							</Button>
-						)}
-					</div>
+		</>
+	);
+
+	const inlineActions = isOwner ? actionButtons(buttonClassName, actionsInTooltip) : null;
+	const tooltipActions =
+		isOwner && actionsInTooltip ? (
+			<div className="mt-2 flex flex-wrap gap-1.5">
+				<Button
+					variant="secondary"
+					size="sm"
+					type="button"
+					className="h-7 text-xs"
+					onClick={() => handleExclude(primary.display_title)}
+					loading={exclude.isPending}
+					disabled={actionsBusy}
+				>
+					Not the same product
+				</Button>
+				{showMarkRegular && (
+					<Button
+						variant="secondary"
+						size="sm"
+						type="button"
+						className="h-7 text-xs"
+						onClick={() => handleMarkRegular(primary.display_title)}
+						loading={markRegular.isPending}
+						disabled={actionsBusy}
+					>
+						Mark as regular
+					</Button>
 				)}
 			</div>
-		</div>
+		) : null;
+
+	return (
+		<>
+			<span
+				ref={wrapRef}
+				className={cn('inline-flex items-center gap-0.5', className)}
+				onMouseDown={keepFocus}
+				onMouseEnter={() => {
+					if (actionsInTooltip) return;
+					clearHide();
+					setTipOpen(true);
+				}}
+				onMouseLeave={scheduleHide}
+			>
+				{inlineActions}
+			</span>
+			{tipOpen &&
+				pos &&
+				createPortal(
+					<div
+						ref={tipRef}
+						className="border-line bg-surface pointer-events-auto fixed z-[81] rounded-md border px-2.5 py-2 shadow-lg"
+						style={{ top: pos.top, left: pos.left, width: pos.width }}
+						role="tooltip"
+						onMouseDown={keepFocus}
+						onMouseEnter={clearHide}
+						onMouseLeave={scheduleHide}
+					>
+						<PurchaseHintInfo primary={primary} matches={matches} />
+						{tooltipActions}
+					</div>,
+					document.body
+				)}
+		</>
+	);
+}
+
+/**
+ * Compact purchase-history affordance for title cells.
+ * Owner-only; hover (desktop) or tap (mobile) reveals the info tooltip.
+ */
+export function PurchaseTitleActions({
+	actionsInTooltip = false,
+	buttonClassName = 'h-8 w-8',
+	...props
+}) {
+	return (
+		<ScanPurchaseActions
+			{...props}
+			actionsInTooltip={actionsInTooltip}
+			buttonClassName={buttonClassName}
+		/>
 	);
 }
