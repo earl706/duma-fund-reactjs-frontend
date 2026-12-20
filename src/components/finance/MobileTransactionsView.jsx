@@ -294,11 +294,11 @@ export function MobileTransactionsView({
 							<EmptyState
 								icon={ArrowLeftRight}
 								title="No transactions yet"
-								description="Scan a receipt or add an expense."
+								description="Scan a receipt or add a transaction."
 								action={
 									onAdd ? (
 										<Button onClick={onAdd} loading={adding}>
-											<Plus size={16} /> New expense
+											<Plus size={16} /> New transaction
 										</Button>
 									) : null
 								}
@@ -381,7 +381,7 @@ export function MobileTransactionsView({
 					type="button"
 					onClick={onAdd}
 					disabled={adding}
-					aria-label="New expense"
+					aria-label="New transaction"
 					className="bg-primary text-primary-fg shadow-primary/30 fixed right-4 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full shadow-lg disabled:opacity-50"
 				>
 					<Plus size={26} strokeWidth={2.4} />

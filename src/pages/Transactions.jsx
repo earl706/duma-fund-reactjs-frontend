@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
 	ArrowLeftRight,
@@ -20,7 +20,7 @@ import { useMobileLayout } from '../hooks/useMobileLayout';
 import { downloadBlob } from '../lib/groceryReceipt';
 import { firstCommittedTransactionId, mediaUrl } from '../lib/receiptScan';
 import { STATUS_TONE } from '../lib/status';
-import { cn, formatDateLong, hasUpcomingBalance, parseDateShort } from '../lib/format';
+import { formatDateLong, hasUpcomingBalance, parseDateShort } from '../lib/format';
 import { CostAmount } from '../components/finance/CostAmount';
 import {
 	categoryPath,
@@ -33,7 +33,6 @@ import {
 import {
 	buildTransactionSnapshot,
 	editBeforeFromRow,
-	recreateFromSnapshot,
 	snapshotFromBody
 } from '../lib/transactionHistory';
 import { moveTransaction } from '../lib/transactionReorder';
@@ -47,6 +46,7 @@ import { AuthorChip } from '../components/finance/AuthorChip';
 import { ReceiptImportModal } from '../components/finance/ReceiptImportModal';
 import { MobileTransactionsView } from '../components/finance/MobileTransactionsView';
 import { MobileTransactionEditModal } from '../components/finance/MobileTransactionEditModal';
+import { ConversationalTransactionModal } from '../components/finance/ConversationalTransactionModal';
 import { MoveMoneyModal } from '../components/finance/MoveMoneyModal';
 import {
 	LedgerAmount,
@@ -116,6 +116,29 @@ function tomorrowISO() {
 	return isoDate(d);
 }
 
+const LAST_SOURCE_KEY_PREFIX = 'dumafund.transactions.lastSource.';
+
+function readLastSourceId(profileId) {
+	if (profileId == null) return null;
+	try {
+		const raw = window.localStorage.getItem(`${LAST_SOURCE_KEY_PREFIX}${profileId}`);
+		if (raw == null || raw === '') return null;
+		const n = Number(raw);
+		return Number.isFinite(n) ? n : null;
+	} catch {
+		return null;
+	}
+}
+
+function writeLastSourceId(profileId, sourceId) {
+	if (profileId == null || sourceId == null) return;
+	try {
+		window.localStorage.setItem(`${LAST_SOURCE_KEY_PREFIX}${profileId}`, String(sourceId));
+	} catch {
+		// Ignore storage failures (private mode / quota).
+	}
+}
+
 function categoryLabel(cat) {
 	if (!cat) return '—';
 	return cat.parent_name ? `${cat.parent_name} › ${cat.name}` : cat.name;
@@ -139,7 +162,6 @@ function isEditableHotkeyTarget(target) {
 }
 
 export default function TransactionsPage() {
-	const navigate = useNavigate();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const queryClient = useQueryClient();
 	const mobile = useMobileLayout();
@@ -358,6 +380,8 @@ export default function TransactionsPage() {
 	const [pendingFocusId, setPendingFocusId] = useState(null);
 	const [bulkDeleting, setBulkDeleting] = useState(false);
 	const [duplicating, setDuplicating] = useState(false);
+	const [composer, setComposer] = useState(null);
+	const composerNonceRef = useRef(0);
 	const [scanOpen, setScanOpen] = useState(false);
 	const [accountsOpen, setAccountsOpen] = useState(false);
 	const [moveOpen, setMoveOpen] = useState(false);
@@ -405,6 +429,7 @@ export default function TransactionsPage() {
 
 	const refreshAfterHistory = useCallback(async () => {
 		await queryClient.invalidateQueries({ queryKey: ['finance-transactions'] });
+		queryClient.invalidateQueries({ queryKey: ['finance-transaction-suggestions'] });
 		queryClient.invalidateQueries({ queryKey: ['finance-balance'] });
 		queryClient.invalidateQueries({ queryKey: ['finance-analytics'] });
 	}, [queryClient]);
@@ -468,80 +493,101 @@ export default function TransactionsPage() {
 		</div>
 	) : null;
 
-	const createTxn = transactionsApi.useCreate({
-		onSuccess: (created) => {
-			toast.success('Transaction created.');
-			resetDefaultOrdering();
-			queryClient.invalidateQueries({ queryKey: ['finance-balance'] });
-			if (created?.id == null) return;
-			if (mobile) {
-				navigate(`/transactions/${created.id}`);
-				return;
-			}
-			setAutoEdit({ id: created.id, field: 'title', key: `${created.id}-${Date.now()}` });
-		}
-	});
 	const updateTxn = transactionsApi.useUpdate({
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: ['finance-balance'] })
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ['finance-balance'] });
+			queryClient.invalidateQueries({ queryKey: ['finance-transaction-suggestions'] });
+		}
 	});
 	const removeTxn = transactionsApi.useRemove({
 		onSuccess: () => {
 			toast.success('Transaction deleted.');
 			setDeleteTarget(null);
 			queryClient.invalidateQueries({ queryKey: ['finance-balance'] });
+			queryClient.invalidateQueries({ queryKey: ['finance-transaction-suggestions'] });
 		}
 	});
 
-	const addExpense = () => {
-		if (createTxn.isPending || !defaultExpenseCategoryId) {
-			if (!defaultExpenseCategoryId) toast.error('Create an expense category first.');
+	const resolveDefaultSourceId = useCallback(() => {
+		const active = sourceSelectOptions(sources);
+		const activeIds = new Set(active.map((s) => String(s.id)));
+		const remembered = readLastSourceId(profileId);
+		if (remembered != null && activeIds.has(String(remembered))) return String(remembered);
+		const cash = cashSourceId(sources);
+		if (cash != null && activeIds.has(String(cash))) return String(cash);
+		return active[0] ? String(active[0].id) : '';
+	}, [sources, profileId]);
+
+	const openNewTxn = useCallback(() => {
+		if (!defaultExpenseCategoryId) {
+			toast.error('Create an expense category first.');
 			return;
 		}
-		const body = {
-			type: 'expense',
-			title: 'Untitled',
-			amount: '0.00',
-			note: '',
-			category: defaultExpenseCategoryId,
-			categories: [defaultExpenseCategoryId],
-			status: 'active',
-			date_created: todayISO(),
-			date_effective: todayISO()
-		};
-		createTxn.mutate(body, {
-			onSuccess: (created) => {
-				if (created?.id == null) return;
-				pushHistory({
-					type: 'create',
-					id: created.id,
-					snapshot: snapshotFromBody(body)
-				});
-			}
+		composerNonceRef.current += 1;
+		setComposer({
+			nonce: composerNonceRef.current,
+			mode: 'create',
+			initial: null,
+			items: [],
+			defaultSourceId: resolveDefaultSourceId()
 		});
-	};
+	}, [defaultExpenseCategoryId, resolveDefaultSourceId]);
 
 	const duplicateTxn = async (row) => {
 		if (duplicating || !row?.id) return;
 		setDuplicating(true);
 		try {
 			const snapshot = await buildTransactionSnapshot(row, { dates: 'today' });
-			const created = await recreateFromSnapshot(snapshot);
-			toast.success('Transaction duplicated.');
-			resetDefaultOrdering();
-			queryClient.invalidateQueries({ queryKey: ['finance-transactions'] });
-			queryClient.invalidateQueries({ queryKey: ['finance-balance'] });
-			if (created?.id != null) {
-				pushHistory({ type: 'create', id: created.id, snapshot });
-				setAutoEdit({
-					id: created.id,
-					field: 'title',
-					key: `${created.id}-${Date.now()}`
-				});
-			}
+			const { items = [], ...initial } = snapshot;
+			composerNonceRef.current += 1;
+			setComposer({
+				nonce: composerNonceRef.current,
+				mode: 'duplicate',
+				initial,
+				items,
+				defaultSourceId: resolveDefaultSourceId()
+			});
 		} catch {
 			toast.error('Could not duplicate transaction.');
 		} finally {
 			setDuplicating(false);
+		}
+	};
+
+	const handleComposerSubmit = async ({ body, items }) => {
+		const created = await post('/finance/transactions/', body);
+		let itemsFailed = false;
+		if (body.type === 'expense' && items?.length && created?.id != null) {
+			try {
+				await mapLimit(items, 4, (item) =>
+					post(`/finance/transactions/${created.id}/items/`, {
+						title: item.title,
+						cost: item.cost,
+						quantity: item.quantity,
+						unit: item.unit,
+						status: item.status
+					})
+				);
+			} catch {
+				itemsFailed = true;
+			}
+		}
+		if (created?.id != null) {
+			pushHistory({
+				type: 'create',
+				id: created.id,
+				snapshot: snapshotFromBody(body, items || [])
+			});
+		}
+		writeLastSourceId(profileId, body.source);
+		resetDefaultOrdering();
+		await refreshLedger();
+		if (itemsFailed) {
+			toast.error('Transaction created, but line items could not be copied.');
+		} else {
+			toast.success(
+				composer?.mode === 'duplicate' ? 'Transaction duplicated.' : 'Transaction created.'
+			);
 		}
 	};
 
@@ -570,6 +616,7 @@ export default function TransactionsPage() {
 
 	const refreshLedger = async () => {
 		await queryClient.invalidateQueries({ queryKey: ['finance-transactions'] });
+		queryClient.invalidateQueries({ queryKey: ['finance-transaction-suggestions'] });
 		queryClient.invalidateQueries({ queryKey: ['finance-balance'] });
 		queryClient.invalidateQueries({ queryKey: ['finance-analytics'] });
 	};
@@ -624,7 +671,7 @@ export default function TransactionsPage() {
 			});
 			const csv = serializeTransactionsCsv(records);
 			const slug = String(profileName || 'ledger')
-				.replace(/[^\w\-]+/g, '-')
+				.replace(/[^\w-]+/g, '-')
 				.replace(/-+/g, '-')
 				.replace(/^-|-$/g, '')
 				.slice(0, 40);
@@ -1208,6 +1255,28 @@ key: 'type',
 		</Modal>
 	);
 
+	const closeComposer = useCallback(() => {
+		setComposer((prev) => (prev && !prev.closing ? { ...prev, closing: true } : prev));
+	}, []);
+
+	const composerModal = composer ? (
+		<ConversationalTransactionModal
+			key={composer.nonce}
+			open={!composer.closing}
+			mode={composer.mode || 'create'}
+			initial={composer.initial ?? null}
+			items={composer.items ?? []}
+			sources={sources}
+			expenseCategories={expenseCategories}
+			incomeCategories={incomeCategories}
+			defaultExpenseCategoryId={defaultExpenseCategoryId}
+			defaultIncomeCategoryId={defaultIncomeCategoryId}
+			defaultSourceId={composer.defaultSourceId ?? ''}
+			onClose={closeComposer}
+			onSubmit={handleComposerSubmit}
+		/>
+	) : null;
+
 	if (mobile) {
 		return (
 			<>
@@ -1221,8 +1290,8 @@ key: 'type',
 					setSearch={setSearch}
 					filters={filters}
 					setFilter={setFilter}
-					onAdd={canEdit ? addExpense : undefined}
-					adding={createTxn.isPending}
+					onAdd={canEdit ? openNewTxn : undefined}
+					adding={false}
 					onRequestDelete={canEdit ? setDeleteTarget : undefined}
 					onRequestEdit={canEdit ? setEditTarget : undefined}
 					onAccounts={() => setAccountsOpen(true)}
@@ -1280,6 +1349,7 @@ key: 'type',
 					}}
 				/>
 				{deleteDialog}
+				{composerModal}
 			</>
 		);
 	}
@@ -1347,7 +1417,7 @@ key: 'type',
 												<ScanLine size={16} /> Scan
 											</Button>
 										)}
-										<Button onClick={addExpense} loading={createTxn.isPending}>
+										<Button onClick={openNewTxn}>
 											<Plus size={16} /> New
 										</Button>
 									</>
@@ -1430,7 +1500,7 @@ key: 'type',
 							defaultOrdering={DEFAULT_ORDERING}
 							onOrderingChange={setOrdering}
 							onCommit={commitCell}
-							onAdd={canEdit ? addExpense : undefined}
+							onAdd={canEdit ? openNewTxn : undefined}
 							onRequestDelete={canEdit ? setDeleteTarget : undefined}
 							onRequestDuplicate={canEdit ? duplicateTxn : undefined}
 							onRequestReorder={canEdit ? reorderTxn : undefined}
@@ -1440,12 +1510,12 @@ key: 'type',
 							selectionBarTarget={selectionBarSlot}
 							selectable={canEdit}
 							readOnly={!canEdit}
-							adding={createTxn.isPending || duplicating}
+							adding={duplicating}
 							saving={updateTxn.isPending || duplicating || reorderingId != null}
 							pendingCells={pendingCells}
 							autoEdit={autoEdit}
 							addLabel="New transaction"
-							emptyMessage="No transactions yet. Scan a receipt or add an expense."
+							emptyMessage="No transactions yet. Scan a receipt or add a transaction."
 						/>
 					)}
 				</LoadingSwap>
@@ -1564,6 +1634,7 @@ key: 'type',
 				onClose={() => setMoveOpen(false)}
 				sources={balance?.sources || sources}
 			/>
+			{composerModal}
 
 			{!mobile && (
 				<ReceiptImportModal
@@ -1576,6 +1647,7 @@ key: 'type',
 						resetDefaultOrdering();
 						if (focusId != null) setPendingFocusId(focusId);
 						await queryClient.invalidateQueries({ queryKey: ['finance-transactions'] });
+						queryClient.invalidateQueries({ queryKey: ['finance-transaction-suggestions'] });
 						queryClient.invalidateQueries({ queryKey: ['finance-balance'] });
 						queryClient.invalidateQueries({ queryKey: ['finance-analytics'] });
 					}}
